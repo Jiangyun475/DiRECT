@@ -1,5 +1,7 @@
 # DIRECT
 
+[中文说明](README_zh-CN.md)
+
 DIRECT (Dual-input Response Evidence from Chemical Structure and Transcript Sequence) predicts compound-gene response direction from chemical structure and transcript sequence inputs.
 
 ## Code structure
