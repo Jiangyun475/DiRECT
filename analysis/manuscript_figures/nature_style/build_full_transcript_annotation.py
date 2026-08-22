@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -33,12 +34,17 @@ Entrez = None
 SeqIO = None
 
 
-DEFAULT_GENE_INFO = Path("/home/data/jiangyun/cgi_data_pipeline/outputs/gene_data/gene_info.csv")
-DEFAULT_GENE_SEQ = Path("/home/data/jiangyun/cgi_data_pipeline/outputs/gene_data/gene_sequences.json")
+DEFAULT_GENE_INFO = Path(
+    os.environ.get("DIRECT_GENE_INFO", "outputs/gene_data/gene_info.csv")
+)
+DEFAULT_GENE_SEQ = Path(
+    os.environ.get("GENE_SEQUENCES_FILE", "outputs/gene_data/gene_sequences.json")
+)
 DEFAULT_OUT = Path(
-    "/home/data/jiangyun/cgi_data_pipeline7/01_MANUSCRIPT_AND_HANDOFF/NMIv3/"
-    "nature_style_rewrite_cn/gene_fragment_external_validation/annotations/"
-    "full_transcript_cds_uniprot_annotations.csv"
+    os.environ.get(
+        "DIRECT_TRANSCRIPT_ANNOTATION_OUT",
+        "outputs/analysis/full_transcript_cds_uniprot_annotations.csv",
+    )
 )
 
 
@@ -581,8 +587,8 @@ def main() -> None:
     ap.add_argument("--gene_info", type=Path, default=DEFAULT_GENE_INFO)
     ap.add_argument("--gene_sequences", type=Path, default=DEFAULT_GENE_SEQ)
     ap.add_argument("--out_csv", type=Path, default=DEFAULT_OUT)
-    ap.add_argument("--email", default="yunfei0feiyun@gmail.com")
-    ap.add_argument("--api_key", default="")
+    ap.add_argument("--email", default=os.environ.get("NCBI_EMAIL", ""))
+    ap.add_argument("--api_key", default=os.environ.get("NCBI_API_KEY", ""))
     ap.add_argument("--retmax", type=int, default=8)
     ap.add_argument("--delay", type=float, default=0.15)
     ap.add_argument("--limit", type=int, default=0)
@@ -591,6 +597,9 @@ def main() -> None:
     ap.add_argument("--max_workers", type=int, default=1)
     ap.add_argument("--resume", action="store_true")
     args = ap.parse_args()
+
+    if args.source in {"auto", "ncbi"} and not args.email.strip():
+        ap.error("--email or NCBI_EMAIL is required when NCBI retrieval is enabled")
 
     try:
         from Bio import Entrez as _Entrez, SeqIO as _SeqIO

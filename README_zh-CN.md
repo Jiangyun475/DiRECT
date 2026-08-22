@@ -2,7 +2,9 @@
 
 [English](README.md)
 
-DIRECT（Dual-input Response Evidence from Chemical Structure and Transcript Sequence）根据化合物结构和转录本序列，预测化合物扰动后基因表达的变化方向。
+**论文题目：** *DIRECT: From black-box prediction to interpretable attribution for chemical-gene responses*
+
+DIRECT（Dual-input Response Explanation from Chemical Structure and Transcript Sequence）根据化合物结构和转录本序列，预测化合物扰动后基因表达的变化方向。
 
 ## 目录结构
 
@@ -23,7 +25,7 @@ analysis/
   manuscript_figures/   论文绘图代码
 ```
 
-仓库只保留运行算法所需的源码和依赖说明。数据集、模型权重、运行结果、日志、任务队列和论文文件需要单独准备。
+仓库只保留运行算法所需的源码和依赖说明。数据集、模型权重、运行结果、日志、任务队列和论文文件需要单独准备。复现论文数值结果所需的处理后数据、冻结模型权重和源数据将在论文归档中单独发布。
 
 ## 环境安装
 
@@ -42,15 +44,28 @@ python -m pip install -r requirements-analysis.txt
 
 ## 数据处理
 
-设置 LINCS L1000 原始数据目录，然后依次运行数据处理脚本：
+设置 LINCS L1000 原始数据目录和 NCBI 联系邮箱。NCBI API key 为可选配置，但批量获取序列时建议使用。凭据只从环境变量读取，不应提交到仓库。
 
 ```bash
 export L1000_RAW_DATA_DIR=/path/to/lincs2020/all_data
+export NCBI_EMAIL=your_email@example.org
+export NCBI_API_KEY=your_optional_ncbi_api_key
+
 python data_pipeline/scripts/01_filter_cells.py
 python data_pipeline/scripts/02_extract_expression.py
+python data_pipeline/scripts/03_build_dataset.py
 python data_pipeline/scripts/03b_build_classification_dataset.py
-python data_pipeline/scripts/04_split_data.py --strategy chemical_cold
-python data_pipeline/scripts/08_prepare_model_data.py
+python data_pipeline/scripts/06_fetch_gene_sequences.py --fetch
+python data_pipeline/scripts/08_prepare_model_data.py --all
+```
+
+`08_prepare_model_data.py` 会创建 DIRECT 训练所使用的五折化合物不重叠划分。`04_split_data.py` 和 `07_precompute_features.py` 服务于旧版表格基线流程，DIRECT 训练本身不依赖这两步。如需显式生成旧版分类数据划分，可运行：
+
+```bash
+python data_pipeline/scripts/04_split_data.py \
+  --strategy chemical_cold_kfold \
+  --use-classification \
+  --n-folds 5
 ```
 
 ## 模型训练

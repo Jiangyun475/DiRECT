@@ -33,6 +33,7 @@
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -60,8 +61,8 @@ except ImportError:
 
 # --- NCBI配置 ---
 NCBI_CONFIG = {
-    "email": "yunfei0feiyun@gmail.com",
-    "api_key": "c4d8192a69920e590f32d140cecfd3c5d608",
+    "email": os.environ.get("NCBI_EMAIL", "").strip(),
+    "api_key": os.environ.get("NCBI_API_KEY", "").strip(),
     "max_workers": 5,              # 并发数
     "api_retries": 5,              # 重试次数
     "cache_batch_size": 20,        # 每N个保存一次缓存
@@ -82,9 +83,23 @@ logging.basicConfig(
 
 def setup_entrez():
     """配置Entrez"""
+    if not NCBI_CONFIG['email']:
+        raise RuntimeError(
+            "NCBI_EMAIL is required for NCBI E-utilities requests. "
+            "Set it to a valid contact email before using --check or --fetch."
+        )
     if BIOPYTHON_AVAILABLE:
         Entrez.email = NCBI_CONFIG['email']
-        Entrez.api_key = NCBI_CONFIG['api_key']
+        if NCBI_CONFIG['api_key']:
+            Entrez.api_key = NCBI_CONFIG['api_key']
+
+
+def ncbi_request_params(**params) -> Dict:
+    """Attach the required contact email and optional API key."""
+    params['email'] = NCBI_CONFIG['email']
+    if NCBI_CONFIG['api_key']:
+        params['api_key'] = NCBI_CONFIG['api_key']
+    return params
 
 
 def load_geneinfo() -> pd.DataFrame:
@@ -214,14 +229,12 @@ def convert_symbol_to_entrez(symbol: str, retries: int = 3) -> Optional[str]:
                     return record['IdList'][0]
             else:
                 url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
-                params = {
+                params = ncbi_request_params(**{
                     'db': 'gene', 
                     'retmax': 1, 
                     'retmode': 'json',
-                    'term': f'"{symbol}"[Gene Name] AND "Homo sapiens"[Organism]',
-                    'api_key': NCBI_CONFIG['api_key'],
-                    'email': NCBI_CONFIG['email']
-                }
+                    'term': f'"{symbol}"[Gene Name] AND "Homo sapiens"[Organism]'
+                })
                 resp = requests.get(url, params=params, timeout=30)
                 if resp.status_code == 200:
                     id_list = resp.json().get('esearchresult', {}).get('idlist', [])
@@ -268,14 +281,12 @@ def fetch_sequence_by_entrez_id(entrez_id: str, retries: int = 5) -> Optional[st
                         return seq
                 else:
                     search_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
-                    params = {
+                    params = ncbi_request_params(**{
                         'db': 'nuccore', 
                         'term': term, 
                         'retmax': 1, 
-                        'retmode': 'json',
-                        'api_key': NCBI_CONFIG['api_key'],
-                        'email': NCBI_CONFIG['email']
-                    }
+                        'retmode': 'json'
+                    })
                     resp = requests.get(search_url, params=params, timeout=30)
                     
                     if resp.status_code == 200:
@@ -283,13 +294,12 @@ def fetch_sequence_by_entrez_id(entrez_id: str, retries: int = 5) -> Optional[st
                         if ids:
                             time.sleep(NCBI_CONFIG['delay_between_requests'])
                             fetch_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
-                            fetch_params = {
+                            fetch_params = ncbi_request_params(**{
                                 'db': 'nuccore', 
                                 'id': ids[0], 
                                 'rettype': 'fasta',
-                                'retmode': 'text', 
-                                'api_key': NCBI_CONFIG['api_key']
-                            }
+                                'retmode': 'text'
+                            })
                             fetch_resp = requests.get(fetch_url, params=fetch_params, timeout=60)
                             if fetch_resp.status_code == 200:
                                 lines = fetch_resp.text.strip().split('\n')
